@@ -1,0 +1,12 @@
+.battle-field td {
+    border: solid 1px black;
+}
+
+.battle-field td {
+    width: 40px;
+    height: 40px;
+}
+
+.screen-panel {
+    width: min(100%, 24rem);
+}
