@@ -10,3 +10,15 @@
 .screen-panel {
     width: min(100%, 24rem);
 }
+
+.ship {
+    background-color: black;
+}
+
+.shot {
+    color: red;
+}
+
+.miss {
+    color: black;
+}
