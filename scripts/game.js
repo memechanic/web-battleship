@@ -1,4 +1,5 @@
 const BOARD_SIZE = 10;
+const GAME_DURATION = 10 * 60;
 const COLUMN_LABELS = ['А', 'Б', 'В', 'Г', 'Д', 'Е', 'Ж', 'З', 'И', 'К'];
 const FLEET_LENGTHS = [4, 3, 3, 2, 2, 2, 1, 1, 1, 1];
 const NEIGHBOR_OFFSETS = [
@@ -13,6 +14,9 @@ const playerShips = [];
 const enemyShips = [];
 let selectedShip = null;
 let computerTimeoutId = null;
+let timerId;
+let deadline;
+let remainingMs = GAME_DURATION * 1000;
 const computerTurnTime = {
     min: 700, max: 1000
 }
@@ -22,8 +26,44 @@ const game = {
     status: "setup",
     currentTurn: "player",
     score: 0,
-    timeLeft: 600
+    timeLeft: GAME_DURATION
 };
+
+function formatTime(seconds) {
+    const minutes = String(Math.floor(seconds / 60)).padStart(2, "0");
+    const rest = String(seconds % 60).padStart(2, "0");
+    return `${minutes}:${rest}`;
+}
+
+function startTimer() {
+    deadline = performance.now() + remainingMs;
+    updateTimer();
+}
+
+function updateTimer() {
+    if (game.status !== "playing") return;
+
+    remainingMs = Math.max(0, deadline - performance.now());
+    game.timeLeft = Math.ceil(remainingMs / 1000);
+    document.getElementById("timer").textContent = `Время: ${formatTime(game.timeLeft)}`;
+    clearTimeout(timerId);
+    if (game.timeLeft === 0) {
+        finishGame("enemy");
+        return;
+    }
+
+    // После паузы до смены секунды может оставаться меньше 1000 мс.
+    timerId = setTimeout(updateTimer, remainingMs % 1000 || 1000);
+}
+
+function updateScore(result) {
+    if (result === "hit") game.score += 10;
+    if (result === "sunk") game.score += 30;
+    if (result === "miss") game.score = Math.max(0, game.score - 2);
+    if (result === "victory") game.score += 100 + game.timeLeft;
+
+    document.getElementById("score").textContent = `Счет: ${game.score}`;
+}
 
 function updateGameControls() {
     const isSetup = game.status === "setup";
@@ -56,6 +96,7 @@ function startGame() {
 
     game.status = "playing";
     game.currentTurn = "player";
+    startTimer();
     updateGameControls();
 }
 
@@ -63,10 +104,14 @@ function togglePause() {
     if (game.status !== "playing" && game.status !== "paused") return;
 
     if (game.status === "playing") {
+        updateTimer();
+        if (game.status === "finished") return;
+        clearTimeout(timerId);
         game.status = "paused";
         clearTimeout(computerTimeoutId);
     } else {
         game.status = "playing";
+        startTimer();
         if (game.currentTurn === "enemy") scheduleComputerTurn();
     }
     updateGameControls();
@@ -84,10 +129,14 @@ function isFleetDestroyed(ships) {
 function finishGame(winner) {
     if (game.status === "finished") return;
     game.status = "finished";
+    clearTimeout(timerId);
     clearTimeout(computerTimeoutId);
     updateGameControls();
 
     const playerWon = winner === "player";
+    if (playerWon) updateScore("victory");
+    sessionStorage.setItem("score", game.score);
+    sessionStorage.setItem("play_time", formatTime(GAME_DURATION - game.timeLeft));
     const playerName = sessionStorage.getItem("player_name") || "Игрок";
     sessionStorage.setItem("winner", playerWon ? playerName : "Компьютер");
 
@@ -319,12 +368,15 @@ function handlePlayerCellClick(event) {
 
 function handleEnemyCellClick(event) {
     if (game.status !== "playing" || game.currentTurn !== "player") return;
+    updateTimer();
+    if (game.status === "finished") return;
     const cellElement = event.currentTarget;
     const row = Number(cellElement.dataset.r);
     const col = Number(cellElement.dataset.c);
     const result = shoot(enemyBoard, enemyShips, row, col);
 
     if (result === "alreadyShot" || result === "invalid") return;
+    updateScore(result);
     renderBoard(enemyBoard, "enemy");
 
     if (result === "sunk" && isFleetDestroyed(enemyShips)) {
@@ -338,6 +390,8 @@ function handleEnemyCellClick(event) {
 
 function computerTurn() {
     if (game.status !== "playing" || game.currentTurn !== "enemy") return;
+    updateTimer();
+    if (game.status === "finished") return;
 
     let row, col;
     do {

@@ -51,11 +51,15 @@
         </div>
     </main>
 
-    <div class="modal fade" id="game-over-modal" tabindex="-1" data-bs-backdrop="static" data-bs-keyboard="false">
+    <div class="modal fade" id="game-over-modal" tabindex="-1" aria-labelledby="game-over-title" data-bs-backdrop="static" data-bs-keyboard="false">
         <div class="modal-dialog modal-dialog-centered modal-sm">
             <div class="modal-content text-center p-4">
                 <h2 id="game-over-title" class="mb-4"></h2>
-                <a class="btn btn-primary" href="end.html">Перейти к результатам</a>
+                <div class="d-grid gap-2">
+                    <a class="btn btn-primary" href="end.html">Перейти к результатам</a>
+                    <a class="btn btn-outline-primary" href="game.html">Заново</a>
+                    <a class="btn btn-outline-dark" href="index.html">В главное меню</a>
+                </div>
             </div>
         </div>
     </div>
