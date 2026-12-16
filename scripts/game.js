@@ -25,7 +25,7 @@ const computerTurnTime = {
 const game = {
     status: "setup",
     currentTurn: "player",
-    score: 0,
+    scores: { player: 0, enemy: 0 },
     timeLeft: GAME_DURATION
 };
 
@@ -56,13 +56,15 @@ function updateTimer() {
     timerId = setTimeout(updateTimer, remainingMs % 1000 || 1000);
 }
 
-function updateScore(result) {
-    if (result === "hit") game.score += 10;
-    if (result === "sunk") game.score += 30;
-    if (result === "miss") game.score = Math.max(0, game.score - 2);
-    if (result === "victory") game.score += 100 + game.timeLeft;
+function updateScore(owner, result) {
+    if (result === "hit") game.scores[owner] += 10;
+    if (result === "sunk") game.scores[owner] += 30;
+    if (result === "miss") game.scores[owner] = Math.max(0, game.scores[owner] - 2);
+    if (result === "victory") game.scores[owner] += 100 + game.timeLeft;
 
-    document.getElementById("score").textContent = `Счет: ${game.score}`;
+    if (owner === "player") {
+        document.getElementById("score").textContent = `Счет: ${game.scores.player}`;
+    }
 }
 
 function updateGameControls() {
@@ -126,6 +128,10 @@ function isFleetDestroyed(ships) {
     return ships.every(ship => ship.hits === ship.length);
 }
 
+function countSunkShips(ships) {
+    return ships.filter(ship => ship.hits === ship.length).length;
+}
+
 function finishGame(winner) {
     if (game.status === "finished") return;
     game.status = "finished";
@@ -134,8 +140,11 @@ function finishGame(winner) {
     updateGameControls();
 
     const playerWon = winner === "player";
-    if (playerWon) updateScore("victory");
-    sessionStorage.setItem("score", game.score);
+    updateScore(winner, "victory");
+    sessionStorage.setItem("winner_score", game.scores[winner]);
+    const sunkByPlayer = countSunkShips(enemyShips);
+    const sunkByComputer = countSunkShips(playerShips);
+    sessionStorage.setItem("sunk_ships", `${sunkByPlayer}:${sunkByComputer}`);
     sessionStorage.setItem("play_time", formatTime(GAME_DURATION - game.timeLeft));
     const playerName = sessionStorage.getItem("player_name") || "Игрок";
     sessionStorage.setItem("winner", playerWon ? playerName : "Компьютер");
@@ -392,7 +401,7 @@ function handleEnemyCellClick(event) {
     const result = shoot(enemyBoard, enemyShips, row, col);
 
     if (result === "alreadyShot" || result === "invalid") return;
-    updateScore(result);
+    updateScore("player", result);
     renderBoard(enemyBoard, "enemy", row, col);
 
     if (result === "sunk" && isFleetDestroyed(enemyShips)) {
@@ -416,6 +425,7 @@ function computerTurn() {
     } while (playerBoard[row][col].shot);
 
     const result = shoot(playerBoard, playerShips, row, col);
+    updateScore("enemy", result);
     renderBoard(playerBoard, "player", row, col);
 
     if (result === "sunk" && isFleetDestroyed(playerShips)) {
@@ -429,6 +439,12 @@ function computerTurn() {
 }
 
 window.addEventListener("load", () => {
+    const playerName = sessionStorage.getItem("player_name")?.trim();
+    if (!playerName) {
+        window.location.replace("index.html");
+        return;
+    }
+
     document.querySelectorAll(".battle-field").forEach((table) => {
         const thead = table.querySelector("thead");
         const tbody = table.querySelector("tbody");
@@ -479,5 +495,5 @@ window.addEventListener("load", () => {
 
     randomizePlayerFleet();
     placeFleetRandomly(enemyBoard, enemyShips);
-    document.getElementById("player-name").textContent = sessionStorage.getItem("player_name");
+    document.getElementById("player-name").textContent = playerName;
 });
