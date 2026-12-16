@@ -19,27 +19,30 @@
             <div class="row justify-content-center align-items-center gap-3">
                 
                 <div class="col">
-                    <table class="battle-field" data-board="player">
+                    <table class="battle-field" data-owner="player">
                         <thead></thead>
                         <tbody></tbody>
                     </table>
-                    <h3 class="mt-3">Ваше поле</h3>
+                    <h3 class="mt-3">Поле игрока <span id="player-name"></span></h3>
                 </div>
                 
                 <div class="col-auto d-flex flex-column gap-2">
                     <button class="btn btn-primary" id="start-btn" title="Начать игру">
                         <i class="bi bi-play-fill"></i>
                     </button>
-                    <button class="btn btn-outline-dark" id="pause-btn" title="Пауза">
+                    <button class="btn btn-outline-dark" id="pause-btn" title="Пауза" disabled>
                         <i class="bi bi-pause-fill"></i>
                     </button>
                     <button class="btn btn-outline-dark" id="update-btn" title="Переставить случайно">
                         <i class="bi bi-arrow-clockwise"></i>
                     </button>
+                    <a href="index.html" class="btn btn-outline-dark mt-3" id="main-menu-btn" title="Вернутсья в главное меню">
+                        <i class="bi bi-house"></i>
+                    </a>
                 </div>
 
                 <div class="col">
-                    <table class="battle-field" data-board="enemy">
+                    <table class="battle-field" data-owner="enemy">
                         <thead></thead>
                         <tbody></tbody>
                     </table>

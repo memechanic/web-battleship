@@ -1,112 +1,117 @@
-const abc = ['А', 'Б', 'В', 'Г', 'Д', 'Е', 'Ж', 'З', 'И', 'К']
+const BOARD_SIZE = 10;
+const COLUMN_LABELS = ['А', 'Б', 'В', 'Г', 'Д', 'Е', 'Ж', 'З', 'И', 'К'];
+const FLEET_LENGTHS = [4, 3, 3, 2, 2, 2, 1, 1, 1, 1];
+const NEIGHBOR_OFFSETS = [
+    [-1, -1], [-1, 0], [-1, 1],
+    [0, -1],           [0, 1],
+    [1, -1],  [1, 0],  [1, 1],
+];
+
+const playerBoard = createEmptyBoard();
+const enemyBoard = createEmptyBoard();
+const playerShips = [];
+const enemyShips = [];
 
 function randomInt(min, max) {
     return Math.floor(Math.random() * (max - min + 1) + min);
 }
 
-const areArraysEqual = (a, b) =>
-    a.length === b.length && a.every((item, index) => item === b[index]);
+function createEmptyBoard() {
+    return Array.from({ length: BOARD_SIZE }, () =>
+        Array.from({ length: BOARD_SIZE }, () => ({ shipId: null, shot: false }))
+    );
+}
 
-const playerBoard = Array.from({ length: 10 }, () =>
-    Array.from({ length: 10 }, () => ({ ship: null, shot: false }))
-);
-
-const ships = [4, 3, 3, 2, 2, 2, 1, 1, 1, 1]
-
-const adjShift = [
-    [-1, -1], [-1, 0], [-1, +1],
-    [0, -1], [0, +1],
-    [+1, -1], [+1, 0], [+1, +1],
-]
-
-function generateShip(board, row, col, ship, isVertical) {
-    const shipCells = [];
-    for (let i = 0; i < ship; i++) {
-        const r = row + (isVertical ? i : 0);
-        const c = col + (isVertical ? 0 : i);
-
-        // Корабль не влез
-        if (r < 0 || r > 9 || c < 0 || c > 9) return null;
-        if (board[r][c].ship !== null) return null;
-
-        shipCells.push([r, c]);
+function clearBoard(board, ships) {
+    ships.length = 0;
+    for (const row of board) {
+        for (const cell of row) {
+            cell.shipId = null;
+            cell.shot = false;
+        }
     }
-    return shipCells;
 }
 
-function canPlace(board, row, col, ship, isVertical) {
-
-    const shipCells = generateShip(board, row, col, ship, isVertical);
-    if (shipCells === null) return false;
-
-    const isAdjFree = shipCells.every(([sr, sc]) => {
-        return adjShift.every(([dr, dc]) => {
-            const r = sr + dr;
-            const c = sc + dc;
-
-            //Если в поле условие false
-            if (r < 0 || r > 9 || c < 0 || c > 9) return true;
-
-            return board[r][c].ship === null;
-        });
-    })
-
-    return isAdjFree;
+function isInsideBoard(row, col) {
+    return Number.isInteger(row) && Number.isInteger(col) &&
+        row >= 0 && row < BOARD_SIZE && col >= 0 && col < BOARD_SIZE;
 }
 
-function generateRandShips(board) {
-    ships.forEach(ship => {
-        let success = false;
+function getShipCells(row, col, shipLength, isVertical) {
+    const cells = [];
+    for (let i = 0; i < shipLength; i++) {
+        const shipRow = row + (isVertical ? i : 0);
+        const shipCol = col + (isVertical ? 0 : i);
+        cells.push([shipRow, shipCol]);
+    }
+    return cells;
+}
 
-        while (!success) {
-            let col = randomInt(0, 9);
-            let row = randomInt(0, 9);
+function canPlaceShip(board, cells) {
+    for (const [row, col] of cells) {
+        if (!isInsideBoard(row, col) || board[row][col].shipId !== null) return false;
+
+        for (const [dr, dc] of NEIGHBOR_OFFSETS) {
+            const neighborRow = row + dr;
+            const neighborCol = col + dc;
+            if (!isInsideBoard(neighborRow, neighborCol)) continue;
+            if (board[neighborRow][neighborCol].shipId !== null) return false;
+        }
+    }
+    return true;
+}
+
+function placeFleetRandomly(board, ships) {
+    clearBoard(board, ships);
+
+    for (const shipLength of FLEET_LENGTHS) {
+        let cells;
+        do {
+            const row = randomInt(0, BOARD_SIZE - 1);
+            const col = randomInt(0, BOARD_SIZE - 1);
             const isVertical = Boolean(randomInt(0, 1));
+            cells = getShipCells(row, col, shipLength, isVertical);
+        } while (!canPlaceShip(board, cells));
 
-            const fits = canPlace(board, row, col, ship, isVertical);
+        const id = ships.length;
+        ships.push({ id, length: shipLength, hits: 0, cells });
 
-            if (!fits) continue;
-
-            // Для проверки на этапе отображения
-            const isDead = Math.random() < 0.3;
-
-            for (let i = 0; i < ship; i++) {
-                const r = row + (isVertical ? i : 0);
-                const c = col + (isVertical ? 0 : i);
-
-                board[r][c].ship = ship;
-
-                // На этапе отображения
-                board[r][c].shot = isDead;
-            }
-
-            success = true;
-        }
-    });
-}
-
-function clearBoard(board) {
-    for (let r = 0; r < 10; r++) {
-        for (let c = 0; c < 10; c++) {
-            board[r][c] = { ship: null, shot: false };
+        for (const [row, col] of cells) {
+            board[row][col].shipId = id;
         }
     }
+}
+
+function shoot(board, ships, row, col) {
+    if (!isInsideBoard(row, col)) return "invalid";
+
+    const cell = board[row][col];
+    if (cell.shot) return "alreadyShot";
+
+    cell.shot = true;
+    if (cell.shipId === null) return "miss";
+
+    const ship = ships[cell.shipId];
+    ship.hits++;
+    return ship.hits === ship.length ? "sunk" : "hit";
 }
 
 function renderBoard(board, owner) {
-    const table = document.querySelector(`[data-board="${owner}"]`);
+    const table = document.querySelector(`[data-owner="${owner}"]`);
 
-    for (let r = 0; r < 10; r++) {
-        for (let c = 0; c < 10; c++) {
-            const cell = board[r][c];
-            const td = table.querySelector(`[data-r="${r}"][data-c="${c}"]`);
+    for (let row = 0; row < BOARD_SIZE; row++) {
+        for (let col = 0; col < BOARD_SIZE; col++) {
+            const cell = board[row][col];
+            const td = table.querySelector(`[data-r="${row}"][data-c="${col}"]`);
 
             td.classList.remove("ship", "shot", "miss");
             td.innerHTML = "";
 
-            const hasShip = cell.ship !== null;
+            const hasShip = cell.shipId !== null;
 
-            if (hasShip) td.classList.add("ship");
+            if (hasShip && (owner === "player" || cell.shot)) {
+                td.classList.add("ship");
+            }
 
             if (cell.shot) {
                 if (hasShip) {
@@ -121,55 +126,57 @@ function renderBoard(board, owner) {
     }
 }
 
-function updatePlayerBoard() {
-    clearBoard(playerBoard);
-    generateRandShips(playerBoard);
-
-    randomHits(playerBoard);
-
+function randomizePlayerFleet() {
+    placeFleetRandomly(playerBoard, playerShips);
     renderBoard(playerBoard, "player");
 }
 
+function handleEnemyCellClick(event) {
+    const cellElement = event.currentTarget;
+    const row = Number(cellElement.dataset.r);
+    const col = Number(cellElement.dataset.c);
+    const result = shoot(enemyBoard, enemyShips, row, col);
 
-function randomHits(board) {
-    const hits = Array.from({ length: 10 }, () => ([randomInt(0, 9), randomInt(0, 9)]));
-
-    hits.forEach(([r, c]) => {
-        board[r][c].shot = true;
-    });
+    if (result === "alreadyShot" || result === "invalid") return;
+    renderBoard(enemyBoard, "enemy");
 }
 
-
-document.querySelectorAll(".battle-field").forEach((table) => {
-    const thead = table.querySelector("thead");
-    const tbody = table.querySelector("tbody");
-    thead.append(document.createElement("th"));
-
-    for (let i = 0; i < abc.length; i++) {
-        const th = document.createElement("th");
-        th.textContent = abc[i];
-        thead.append(th);
-    }
-
-    for (let r = 0; r < 10; r++) {
-        const row = document.createElement("tr");
-        const th = document.createElement("th");
-        th.textContent = r + 1;
-        row.append(th);
-        for (let c = 0; c < 10; c++) {
-            const col = document.createElement("td");
-            col.dataset["r"] = r;
-            col.dataset["c"] = c;
-            row.append(col);
-        }
-        tbody.append(row);
-    }
-
-});
-
-document.getElementById("update-btn").addEventListener('click', updatePlayerBoard);
-
 window.addEventListener("load", () => {
-    updatePlayerBoard();
+    document.querySelectorAll(".battle-field").forEach((table) => {
+        const thead = table.querySelector("thead");
+        const tbody = table.querySelector("tbody");
+        const headerRow = document.createElement("tr");
+        headerRow.append(document.createElement("th"));
 
+        for (const label of COLUMN_LABELS) {
+            const th = document.createElement("th");
+            th.textContent = label;
+            headerRow.append(th);
+        }
+        thead.append(headerRow);
+
+        for (let row = 0; row < BOARD_SIZE; row++) {
+            const rowElement = document.createElement("tr");
+            const th = document.createElement("th");
+            th.textContent = row + 1;
+            rowElement.append(th);
+
+            for (let col = 0; col < BOARD_SIZE; col++) {
+                const cellElement = document.createElement("td");
+                cellElement.dataset.r = row;
+                cellElement.dataset.c = col;
+                if (table.dataset.owner === "enemy") {
+                    cellElement.addEventListener("click", handleEnemyCellClick);
+                }
+                rowElement.append(cellElement);
+            }
+            tbody.append(rowElement);
+        }
+    });
+
+    document.getElementById("update-btn").addEventListener("click", randomizePlayerFleet);
+
+    randomizePlayerFleet();
+    placeFleetRandomly(enemyBoard, enemyShips);
+    document.getElementById("player-name").textContent = sessionStorage.getItem("player_name");
 });
