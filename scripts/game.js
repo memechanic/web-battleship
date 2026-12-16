@@ -11,6 +11,7 @@ const playerBoard = createEmptyBoard();
 const enemyBoard = createEmptyBoard();
 const playerShips = [];
 const enemyShips = [];
+let selectedShip = null;
 
 function randomInt(min, max) {
     return Math.floor(Math.random() * (max - min + 1) + min);
@@ -127,11 +128,92 @@ function renderBoard(board, owner) {
 }
 
 function randomizePlayerFleet() {
+    resetShipSelection();
     placeFleetRandomly(playerBoard, playerShips);
     renderBoard(playerBoard, "player");
 }
 
+function clearShipPreview() {
+    document.querySelectorAll(".ship-preview, .ship-invalid").forEach(cell => {
+        cell.classList.remove("ship-preview", "ship-invalid");
+    });
+}
+
+function resetShipSelection() {
+    selectedShip = null;
+    clearShipPreview();
+    document.getElementById("start-btn").disabled = false;
+}
+
+function pickUpShip(ship) {
+    const isVertical = ship.length > 1 && ship.cells[0][0] !== ship.cells[1][0];
+    selectedShip = { ship, isVertical };
+    document.getElementById("start-btn").disabled = true;
+
+    // Сохраняем старые координаты в ship.cells для отмены по Escape.
+    for (const [row, col] of ship.cells) {
+        playerBoard[row][col].shipId = null;
+    }
+    renderBoard(playerBoard, "player");
+}
+
+function getSelectedShipCells(cellElement) {
+    const row = Number(cellElement.dataset.r);
+    const col = Number(cellElement.dataset.c);
+    return getShipCells(row, col, selectedShip.ship.length, selectedShip.isVertical);
+}
+
+function showShipPreview(event) {
+    if (!selectedShip) return;
+
+    clearShipPreview();
+    const cells = getSelectedShipCells(event.currentTarget);
+    const previewClass = canPlaceShip(playerBoard, cells) ? "ship-preview" : "ship-invalid";
+    const table = document.querySelector('[data-owner="player"]');
+
+    for (const [row, col] of cells) {
+        if (!isInsideBoard(row, col)) continue;
+        const td = table.querySelector(`[data-r="${row}"][data-c="${col}"]`);
+        td.classList.add(previewClass);
+    }
+}
+
+function handleShipRotation(event) {
+    if (!selectedShip) return;
+    event.preventDefault();
+    selectedShip.isVertical = !selectedShip.isVertical;
+    showShipPreview(event);
+}
+
+function placeSelectedShip(cells) {
+    if (!canPlaceShip(playerBoard, cells)) return;
+
+    const ship = selectedShip.ship;
+    ship.cells = cells;
+    for (const [row, col] of cells) {
+        playerBoard[row][col].shipId = ship.id;
+    }
+    resetShipSelection();
+    renderBoard(playerBoard, "player");
+}
+
+function handlePlayerCellClick(event) {
+    const cellElement = event.currentTarget;
+    if (selectedShip) {
+        placeSelectedShip(getSelectedShipCells(cellElement));
+        return;
+    }
+
+    const { r, c } = cellElement.dataset;
+    const shipId = playerBoard[r][c].shipId;
+    if (shipId === null) return;
+
+    pickUpShip(playerShips[shipId]);
+    showShipPreview(event);
+}
+
 function handleEnemyCellClick(event) {
+    if (selectedShip) return;
     const cellElement = event.currentTarget;
     const row = Number(cellElement.dataset.r);
     const col = Number(cellElement.dataset.c);
@@ -167,6 +249,11 @@ window.addEventListener("load", () => {
                 cellElement.dataset.c = col;
                 if (table.dataset.owner === "enemy") {
                     cellElement.addEventListener("click", handleEnemyCellClick);
+                } else {
+                    cellElement.addEventListener("click", handlePlayerCellClick);
+                    cellElement.addEventListener("mouseenter", showShipPreview);
+                    cellElement.addEventListener("mouseleave", clearShipPreview);
+                    cellElement.addEventListener("contextmenu", handleShipRotation);
                 }
                 rowElement.append(cellElement);
             }
@@ -174,6 +261,11 @@ window.addEventListener("load", () => {
         }
     });
 
+    document.addEventListener("keydown", event => {
+        if (event.key === "Escape" && selectedShip) {
+            placeSelectedShip(selectedShip.ship.cells);
+        }
+    });
     document.getElementById("update-btn").addEventListener("click", randomizePlayerFleet);
 
     randomizePlayerFleet();

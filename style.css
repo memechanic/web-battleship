@@ -15,6 +15,20 @@
     background-color: black;
 }
 
+.battle-field[data-owner="player"] .ship {
+    cursor: grab;
+}
+
+.ship-preview {
+    background-color: lightgreen;
+    cursor: grabbing;
+}
+
+.ship-invalid {
+    background-color: lightcoral;
+    cursor: not-allowed;
+}
+
 .shot {
     color: red;
 }
