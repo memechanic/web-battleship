@@ -247,13 +247,16 @@ function shoot(board, ships, row, col) {
     return "hit";
 }
 
-function renderBoard(board, owner) {
+function renderBoard(board, owner, shotRow, shotCol) {
     const table = document.querySelector(`[data-owner="${owner}"]`);
 
     for (let row = 0; row < BOARD_SIZE; row++) {
         for (let col = 0; col < BOARD_SIZE; col++) {
             const cell = board[row][col];
             const td = table.querySelector(`[data-r="${row}"][data-c="${col}"]`);
+
+            // Сохраняем значки открытых клеток, чтобы не перезапускать анимацию.
+            if (cell.shot && td.firstElementChild) continue;
 
             td.classList.remove("ship", "shot", "miss");
             td.innerHTML = "";
@@ -272,9 +275,22 @@ function renderBoard(board, owner) {
                     td.classList.add("miss");
                     td.innerHTML = '<i class="bi bi-dot"></i>';
                 }
+
+                if (row === shotRow && col === shotCol) {
+                    animateShot(td, hasShip);
+                }
             }
         }
     }
+}
+
+function animateShot(td, hasShip) {
+    const animationClass = hasShip ? "hit-animation" : "miss-animation";
+    td.classList.add(animationClass);
+
+    td.addEventListener("animationend", () => {
+        td.classList.remove(animationClass);
+    }, { once: true });
 }
 
 function randomizePlayerFleet() {
@@ -377,7 +393,7 @@ function handleEnemyCellClick(event) {
 
     if (result === "alreadyShot" || result === "invalid") return;
     updateScore(result);
-    renderBoard(enemyBoard, "enemy");
+    renderBoard(enemyBoard, "enemy", row, col);
 
     if (result === "sunk" && isFleetDestroyed(enemyShips)) {
         finishGame("player");
@@ -400,7 +416,7 @@ function computerTurn() {
     } while (playerBoard[row][col].shot);
 
     const result = shoot(playerBoard, playerShips, row, col);
-    renderBoard(playerBoard, "player");
+    renderBoard(playerBoard, "player", row, col);
 
     if (result === "sunk" && isFleetDestroyed(playerShips)) {
         finishGame("enemy");

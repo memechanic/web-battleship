@@ -36,3 +36,52 @@ body[data-game-status="setup"] .battle-field[data-owner="player"] .ship {
 .miss {
     color: black;
 }
+
+.hit-animation {
+    animation: hit-flash 400ms ease-out;
+}
+
+@keyframes hit-flash {
+    0% {
+        background-color: #fff176;
+    }
+
+    25% {
+        background-color: #ff9800;
+    }
+
+    60% {
+        background-color: #dc3545;
+    }
+
+    100% {
+        background-color: black;
+    }
+}
+
+.miss-animation {
+    position: relative;
+}
+
+.miss-animation::after {
+    content: "";
+    position: absolute;
+    inset: 2px;
+    background-color: #0dcaf0;
+    border: 2px solid #0dcaf0;
+    border-radius: 50%;
+    pointer-events: none;
+    animation: water-ripple 700ms ease-out forwards;
+}
+
+@keyframes water-ripple {
+    from {
+        transform: scale(0.1);
+        opacity: 1;
+    }
+
+    to {
+        transform: scale(1);
+        opacity: 0;
+    }
+}
