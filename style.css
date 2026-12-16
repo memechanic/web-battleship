@@ -15,7 +15,7 @@
     background-color: black;
 }
 
-.battle-field[data-owner="player"] .ship {
+body[data-game-status="setup"] .battle-field[data-owner="player"] .ship {
     cursor: grab;
 }
 

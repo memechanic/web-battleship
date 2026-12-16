@@ -3,8 +3,8 @@ const COLUMN_LABELS = ['А', 'Б', 'В', 'Г', 'Д', 'Е', 'Ж', 'З', 'И', 'К
 const FLEET_LENGTHS = [4, 3, 3, 2, 2, 2, 1, 1, 1, 1];
 const NEIGHBOR_OFFSETS = [
     [-1, -1], [-1, 0], [-1, 1],
-    [0, -1],           [0, 1],
-    [1, -1],  [1, 0],  [1, 1],
+    [0, -1], [0, 1],
+    [1, -1], [1, 0], [1, 1],
 ];
 
 const playerBoard = createEmptyBoard();
@@ -12,6 +12,89 @@ const enemyBoard = createEmptyBoard();
 const playerShips = [];
 const enemyShips = [];
 let selectedShip = null;
+let computerTimeoutId = null;
+const computerTurnTime = {
+    min: 700, max: 1000
+}
+
+
+const game = {
+    status: "setup",
+    currentTurn: "player",
+    score: 0,
+    timeLeft: 600
+};
+
+function updateGameControls() {
+    const isSetup = game.status === "setup";
+    const isPlaying = game.status === "playing";
+    document.body.dataset.gameStatus = game.status;
+    document.getElementById("update-btn").disabled = !isSetup;
+
+    const startButton = document.getElementById("start-btn");
+    startButton.disabled = selectedShip !== null || game.status === "finished";
+    startButton.classList.toggle("btn-primary", isSetup);
+    startButton.classList.toggle("btn-outline-primary", !isSetup);
+    startButton.querySelector("i").className = isPlaying ? "bi bi-pause-fill" : "bi bi-play-fill";
+    startButton.title = isSetup ? "Начать игру" : (isPlaying ? "Пауза" : "Продолжить");
+
+    const status = document.getElementById("game-status");
+    if (isSetup) {
+        status.textContent = "Расстановка кораблей";
+    } else if (isPlaying) {
+        status.textContent = game.currentTurn === "player" ? "Ваш ход" : "Ход компьютера";
+    } else if (game.status === "paused") {
+        status.textContent = "Пауза";
+    } else {
+        status.textContent = "Игра завершена";
+        startButton.title = "Игра завершена";
+    }
+}
+
+function startGame() {
+    if (game.status !== "setup" || selectedShip) return;
+
+    game.status = "playing";
+    game.currentTurn = "player";
+    updateGameControls();
+}
+
+function togglePause() {
+    if (game.status !== "playing" && game.status !== "paused") return;
+
+    if (game.status === "playing") {
+        game.status = "paused";
+        clearTimeout(computerTimeoutId);
+    } else {
+        game.status = "playing";
+        if (game.currentTurn === "enemy") scheduleComputerTurn();
+    }
+    updateGameControls();
+}
+
+function scheduleComputerTurn() {
+    const t = randomInt(computerTurnTime.min, computerTurnTime.max);
+    computerTimeoutId = setTimeout(computerTurn, t);
+}
+
+function isFleetDestroyed(ships) {
+    return ships.every(ship => ship.hits === ship.length);
+}
+
+function finishGame(winner) {
+    if (game.status === "finished") return;
+    game.status = "finished";
+    clearTimeout(computerTimeoutId);
+    updateGameControls();
+
+    const playerWon = winner === "player";
+    const playerName = sessionStorage.getItem("player_name") || "Игрок";
+    sessionStorage.setItem("winner", playerWon ? playerName : "Компьютер");
+
+    document.getElementById("game-over-title").textContent = playerWon ? "Победа!" : "Поражение :(";
+    const modal = new bootstrap.Modal(document.getElementById("game-over-modal"));
+    setTimeout(() => modal.show(), 500);
+}
 
 function randomInt(min, max) {
     return Math.floor(Math.random() * (max - min + 1) + min);
@@ -83,6 +166,19 @@ function placeFleetRandomly(board, ships) {
     }
 }
 
+function markCellsAroundShip(board, ship) {
+    for (const [row, col] of ship.cells) {
+        for (const [dr, dc] of NEIGHBOR_OFFSETS) {
+            const neighborRow = row + dr;
+            const neighborCol = col + dc;
+            if (!isInsideBoard(neighborRow, neighborCol)) continue;
+
+            const cell = board[neighborRow][neighborCol];
+            if (cell.shipId === null) cell.shot = true;
+        }
+    }
+}
+
 function shoot(board, ships, row, col) {
     if (!isInsideBoard(row, col)) return "invalid";
 
@@ -94,7 +190,12 @@ function shoot(board, ships, row, col) {
 
     const ship = ships[cell.shipId];
     ship.hits++;
-    return ship.hits === ship.length ? "sunk" : "hit";
+    if (ship.hits === ship.length) {
+        markCellsAroundShip(board, ship);
+        return "sunk";
+    }
+
+    return "hit";
 }
 
 function renderBoard(board, owner) {
@@ -128,6 +229,8 @@ function renderBoard(board, owner) {
 }
 
 function randomizePlayerFleet() {
+    if (game.status !== "setup") return;
+
     resetShipSelection();
     placeFleetRandomly(playerBoard, playerShips);
     renderBoard(playerBoard, "player");
@@ -142,13 +245,13 @@ function clearShipPreview() {
 function resetShipSelection() {
     selectedShip = null;
     clearShipPreview();
-    document.getElementById("start-btn").disabled = false;
+    updateGameControls();
 }
 
 function pickUpShip(ship) {
     const isVertical = ship.length > 1 && ship.cells[0][0] !== ship.cells[1][0];
     selectedShip = { ship, isVertical };
-    document.getElementById("start-btn").disabled = true;
+    updateGameControls();
 
     // Сохраняем старые координаты в ship.cells для отмены по Escape.
     for (const [row, col] of ship.cells) {
@@ -198,6 +301,8 @@ function placeSelectedShip(cells) {
 }
 
 function handlePlayerCellClick(event) {
+    if (game.status !== "setup") return;
+
     const cellElement = event.currentTarget;
     if (selectedShip) {
         placeSelectedShip(getSelectedShipCells(cellElement));
@@ -213,7 +318,7 @@ function handlePlayerCellClick(event) {
 }
 
 function handleEnemyCellClick(event) {
-    if (selectedShip) return;
+    if (game.status !== "playing" || game.currentTurn !== "player") return;
     const cellElement = event.currentTarget;
     const row = Number(cellElement.dataset.r);
     const col = Number(cellElement.dataset.c);
@@ -221,6 +326,36 @@ function handleEnemyCellClick(event) {
 
     if (result === "alreadyShot" || result === "invalid") return;
     renderBoard(enemyBoard, "enemy");
+
+    if (result === "sunk" && isFleetDestroyed(enemyShips)) {
+        finishGame("player");
+    } else if (result === "miss") {
+        game.currentTurn = "enemy";
+        updateGameControls();
+        scheduleComputerTurn();
+    }
+}
+
+function computerTurn() {
+    if (game.status !== "playing" || game.currentTurn !== "enemy") return;
+
+    let row, col;
+    do {
+        row = randomInt(0, BOARD_SIZE - 1);
+        col = randomInt(0, BOARD_SIZE - 1);
+    } while (playerBoard[row][col].shot);
+
+    const result = shoot(playerBoard, playerShips, row, col);
+    renderBoard(playerBoard, "player");
+
+    if (result === "sunk" && isFleetDestroyed(playerShips)) {
+        finishGame("enemy");
+    } else if (result === "miss") {
+        game.currentTurn = "player";
+        updateGameControls();
+    } else {
+        scheduleComputerTurn();
+    }
 }
 
 window.addEventListener("load", () => {
@@ -265,6 +400,10 @@ window.addEventListener("load", () => {
         if (event.key === "Escape" && selectedShip) {
             placeSelectedShip(selectedShip.ship.cells);
         }
+    });
+    document.getElementById("start-btn").addEventListener("click", () => {
+        if (game.status === "setup") startGame();
+        else togglePause();
     });
     document.getElementById("update-btn").addEventListener("click", randomizePlayerFleet);
 
